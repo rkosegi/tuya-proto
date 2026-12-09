@@ -173,11 +173,11 @@ func (m *messageBuilder) createAny(localKey []byte, payload any, seqNo uint32, c
 		data []byte
 		err  error
 	)
-	switch payload.(type) {
+	switch payload := payload.(type) {
 	case string:
-		data = []byte(payload.(string))
+		data = []byte(payload)
 	case []byte:
-		data = payload.([]byte)
+		data = payload
 	default:
 		var buf bytes.Buffer
 		enc := json.NewEncoder(&buf)

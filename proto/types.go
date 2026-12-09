@@ -160,8 +160,8 @@ func (p *Packet) Encoded() []byte {
 
 func (v Version) String() string {
 	sb := strings.Builder{}
-	sb.WriteString(fmt.Sprintf("%d", int(v)/10))
+	fmt.Fprintf(&sb, "%d", int(v)/10)
 	sb.WriteRune('.')
-	sb.WriteString(fmt.Sprintf("%d", int(v)%10))
+	fmt.Fprintf(&sb, "%d", int(v)%10)
 	return sb.String()
 }

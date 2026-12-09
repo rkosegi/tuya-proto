@@ -23,8 +23,7 @@ import (
 )
 
 func TestSetJsonPayload(t *testing.T) {
-	var pkt *Packet
-	pkt = &Packet{}
+	var pkt = &Packet{}
 	pkt.SetJsonPayload(map[string]any{})
 	assert.NotNil(t, pkt.DecryptedPayload)
 	assert.Equal(t, "{}", string(pkt.DecryptedPayload))
