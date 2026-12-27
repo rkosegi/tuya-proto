@@ -32,4 +32,4 @@ jobs:
       packages: read
       actions: read
       contents: read
-    uses: rkosegi/github-workflows/.github/workflows/go-codeql.yaml@3f94b45bdf0a73674977a47fb1c268edbb276f4b # v0.0.21
+    uses: rkosegi/github-workflows/.github/workflows/go-codeql.yaml@28a41a4508302e445ef40d9b472f4007fc93da3f # v0.0.24
