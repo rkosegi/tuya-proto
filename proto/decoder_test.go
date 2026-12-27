@@ -263,6 +263,16 @@ func TestFullExchange34WithBuilder(t *testing.T) {
 			t.Log(m)
 			assert.Equal(t, float64(5), m["protocol"])
 		})
+		t.Run("ControlNew request encoded by builder", func(t *testing.T) {
+			var key []byte
+			key, err = mb.MakeSessionKey([]byte(clientNonce34), []byte(deviceNonce342), key342)
+			assert.NoError(t, err)
+			pkt2, err = mb.RequestAny(key, `{"protocol":5,"t":1777961007,"data":{"dps":{"1":false}}}`, 3, CmdIdTypeControlNew)
+			assert.NoError(t, err)
+			assert.Equal(t, pkt.DecryptedPayload, pkt2.DecryptedPayload)
+			assert.Equal(t, pkt.EncryptedPayload, pkt2.EncryptedPayload)
+			assert.Equal(t, mustFromHex(`000055aa000000030000000d00000074d2a0b5ff83447e220fae83e2e47869aa114d22ee0865c6731f8a025ac1d43920dfc0c602ed120ca494cfd1f97aa7e18e700b48d4090d14298bfec29f3b8a857befee391594295c460526789d67b3e16c46b9a01a70a737198f49ac7d39ea22b6abc7dacb44a9255c83cbff837f8763100000aa55`), pkt2.Encoded())
+		})
 		t.Run("Status response from device", func(t *testing.T) {
 			var key []byte
 			key, err = mb.MakeSessionKey([]byte(clientNonce34), []byte(deviceNonce342), key342)

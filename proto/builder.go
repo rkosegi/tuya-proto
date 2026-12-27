@@ -183,7 +183,7 @@ func (m *messageBuilder) createAny(localKey []byte, payload any, seqNo uint32, c
 		enc := json.NewEncoder(&buf)
 		enc.SetIndent("", "")
 		err = enc.Encode(payload)
-		data = buf.Bytes()
+		data = bytes.TrimSpace(buf.Bytes())
 	}
 	if err != nil {
 		return nil, err
@@ -201,6 +201,9 @@ func (m *messageBuilder) create(localKey []byte, data []byte, seqNo uint32, cmdI
 	}
 	for _, cfn := range cfns {
 		cfn(pkt)
+	}
+	if !pkt.DeviceOriginated {
+		pkt.DecryptedPayload = withVersionHeader(m.ver, cmdId, pkt.DecryptedPayload)
 	}
 	_, err = pkt.Encode(localKey)
 	return pkt, err

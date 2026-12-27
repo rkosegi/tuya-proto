@@ -254,7 +254,10 @@ func TestDecode35DpQueryNewRequest(t *testing.T) {
 		x := "00006699" +
 			"00000000f7040000001000000097" +
 			"313738393939363933383139" +
-			"84b5168f251f7908e99a16398c58b4fbb0436f8eeadea8a5d42c9a925358dc0ffe1c878d9f70f3b0ff6b687cdfac8cf92d3f22163d70da186def9b05f0352b9793751a4ddcc32c95b9ce044dc28bada2a81dbac4431b5e9043f0a601309b0372d325923a03bcf986a65268199ba75147ea844da415a815fb5eb066" +
+			"84b5168f251f7908e99a16398c58b4fbb0436f8eeadea8a5d42c9a925358dc0f" +
+			"fe1c878d9f70f3b0ff6b687cdfac8cf92d3f22163d70da186def9b05f0352b97" +
+			"93751a4ddcc32c95b9ce044dc28bada2a81dbac4431b5e9043f0a601309b0372" +
+			"d325923a03bcf986a65268199ba75147ea844da415a815fb5eb066" +
 			"14a3e5f95c2de465750e52c2a3ce7325" +
 			"00009966"
 
@@ -326,4 +329,35 @@ func TestDecode35DpQueryNewResponse(t *testing.T) {
 		assert.True(t, cmp.Equal(pkt, pkt2, cmp35))
 		// t.Log(cmp.Diff(pkt, pkt2, cmp35))
 	})
+}
+
+func TestEncode35ControlNew(t *testing.T) {
+	mb := NewBuilder35()
+	payload := `{"protocol":5,"t":1789996938,"data":{"dps":{"1":true}}}`
+	pkt, err := mb.RequestAny(tuyapiSessKey, payload, 10, CmdIdTypeControlNew)
+	assert.NoError(t, err)
+	assert.Equal(t, append(append([]byte("3.5"), make([]byte, 12)...), payload...), pkt.DecryptedPayload)
+
+	pkt2 := &Packet{Version: Version35}
+	assert.NoError(t, pkt2.Decode(pkt.Encoded(), tuyapiSessKey))
+	assert.Equal(t, pkt.DecryptedPayload, pkt2.DecryptedPayload)
+	var m map[string]any
+	assert.NoError(t, pkt2.GetJsonPayload(&m))
+	assert.Equal(t, float64(5), m["protocol"])
+
+	// query commands must not carry version header
+	pkt, err = mb.RequestAny(tuyapiSessKey, `{}`, 11, CmdIdTypeDpQueryNew)
+	assert.NoError(t, err)
+	assert.Equal(t, []byte(`{}`), pkt.DecryptedPayload)
+}
+
+func TestDecode35ControlNewAck(t *testing.T) {
+	pkt, err := NewBuilder35().ResponseAny(tuyapiSessKey, "", 10, CmdIdTypeControlNew)
+	assert.NoError(t, err)
+	pkt2 := &Packet{Version: Version35}
+	assert.NoError(t, pkt2.Decode(pkt.Encoded(), tuyapiSessKey))
+	assert.Equal(t, []byte{0, 0, 0, 0}, pkt2.DecryptedPayload)
+	var m map[string]any
+	assert.NoError(t, pkt2.GetJsonPayload(&m))
+	assert.Nil(t, m)
 }

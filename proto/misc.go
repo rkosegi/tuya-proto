@@ -37,14 +37,50 @@ func (p *Packet) GetJsonPayload(payload any) error {
 	// trim leading garbage if data starts with version
 	// 3.4            {"protocol":5,"t":1777961007,"data":{"dps":{"1":false}}}
 	data := p.DecryptedPayload
-	if bytes.Index(p.DecryptedPayload, []byte(p.Version.String())) == 0 {
-		data = data[15:]
+	if bytes.Index(p.DecryptedPayload, []byte(p.Version.String())) == 0 && len(data) >= versionHeaderLen {
+		data = data[versionHeaderLen:]
 	}
 	// trim return code if present in payload sent by device
-	if p.DeviceOriginated && bytes.Index(p.DecryptedPayload, []byte{0, 0, 0, 0}) == 0 {
+	if p.DeviceOriginated && bytes.Index(data, []byte{0, 0, 0, 0}) == 0 {
 		data = data[uint32Size:]
 	}
+	// nothing to decode, e.g. ACK to CONTROL_NEW, which only carries return code
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil
+	}
 	return json.NewDecoder(bytes.NewBuffer(data)).Decode(payload)
+}
+
+// commands which are sent without protocol version header in v3.4+
+// https://github.com/jasonacox/tinytuya/blob/master/tinytuya/core/const.py (NO_PROTOCOL_HEADER_CMDS)
+var noVersionHeaderCmds = map[CmdIdType]bool{
+	CmdIdTypeDpQuery:          true,
+	CmdIdTypeDpQueryNew:       true,
+	CmdIdTypeDpRefresh:        true,
+	CmdIdTypeHeartBeat:        true,
+	CmdIdTypeSessKeyNegStart:  true,
+	CmdIdTypeSessKeyNegResult: true,
+	CmdIdTypeSessKeyNegFinish: true,
+	CmdIdTypeLANExtStream:     true,
+}
+
+// withVersionHeader prepends protocol version header ("3.x" followed by 12 zero bytes) to plaintext payload
+// for v3.4 and v3.5 commands that require it (e.g. CONTROL_NEW). Payload that already carries header is left untouched.
+func withVersionHeader(ver Version, cmdId CmdIdType, payload []byte) []byte {
+	if ver != Version34 && ver != Version35 {
+		return payload
+	}
+	if noVersionHeaderCmds[cmdId] {
+		return payload
+	}
+	vs := []byte(ver.String())
+	if bytes.HasPrefix(payload, vs) {
+		return payload
+	}
+	out := make([]byte, 0, versionHeaderLen+len(payload))
+	out = append(out, vs...)
+	out = append(out, make([]byte, versionHeaderLen-len(vs))...)
+	return append(out, payload...)
 }
 
 // UdpKey gets a key used to encrypt UDP broadcast packets

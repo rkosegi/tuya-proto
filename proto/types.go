@@ -54,7 +54,9 @@ const (
 	ivLen35         = 12
 	tagLen35        = 16
 	NonceLen        = 16
-	hmac32Len       = 32
+	// "3.x" followed by 12 zero bytes
+	versionHeaderLen = 15
+	hmac32Len        = 32
 	// header(4) + seq(4) + cmd id(4) + len(4) + CRC(4) + footer(4)
 	minLen31 = LenHeaderMark + LenCommonFields + uint32Size + LenFooterMark
 	// header(4) + seq(4) + cmd id(4) + len(4) + HMAC(32) + footer(4) = 52

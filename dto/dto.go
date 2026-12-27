@@ -16,6 +16,8 @@ limitations under the License.
 
 package dto
 
+import "time"
+
 type DeviceBeacon33 struct {
 	Ip     string `json:"ip"`
 	GwId   string `json:"gwId"`
@@ -56,6 +58,23 @@ type DpQueryRequest struct {
 	Uid   string `json:"uid,omitempty"`
 	Dps   DpsMap `json:"dps,omitempty"`
 	Time  string `json:"t,omitempty"`
+}
+
+// ControlNewRequest is payload of CONTROL_NEW (13) command used by protocol v3.4+ to set DPs, e.g.
+// {"protocol":5,"t":1777961007,"data":{"dps":{"1":false}}}
+type ControlNewRequest struct {
+	Protocol int        `json:"protocol"`
+	Time     int64      `json:"t"`
+	Data     DpsWrapper `json:"data"`
+}
+
+// NewControlNewRequest creates CONTROL_NEW payload to set given DPs.
+func NewControlNewRequest(dps DpsMap) *ControlNewRequest {
+	return &ControlNewRequest{
+		Protocol: 5,
+		Time:     time.Now().Unix(),
+		Data:     DpsWrapper{DpsMap: dps},
+	}
 }
 
 type ProtoStats struct {
