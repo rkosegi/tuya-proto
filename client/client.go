@@ -17,6 +17,7 @@ limitations under the License.
 package client
 
 import (
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -80,7 +81,16 @@ func (c *clientImpl) afterConnect() error {
 			return err
 		}
 		c.l.Debug("session negotiation step3")
-		c.deviceNonce = pkt.DecryptedPayload[:proto.NonceLen]
+		// v3.5: decrypted payload is retcode(4) || device nonce(16) || HMAC(32)
+		// v3.4: retcode is stripped prior decryption, so payload is device nonce(16) || HMAC(32)
+		nonceOff := 0
+		if c.ver == proto.Version35 {
+			nonceOff = 4
+		}
+		if len(pkt.DecryptedPayload) < nonceOff+proto.NonceLen {
+			return fmt.Errorf("session negotiation response too short: %d bytes", len(pkt.DecryptedPayload))
+		}
+		c.deviceNonce = pkt.DecryptedPayload[nonceOff : nonceOff+proto.NonceLen]
 		if pkt, err = mb.SessKeyNegFinish(c.key, c.deviceNonce, c.seqNo.Add(1)); err != nil {
 			return err
 		}
