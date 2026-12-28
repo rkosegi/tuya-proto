@@ -19,7 +19,6 @@ package client
 import (
 	"log/slog"
 	"os"
-	"strconv"
 	"testing"
 	"time"
 
@@ -29,9 +28,8 @@ import (
 )
 
 var (
-	device31Host = os.Getenv("DEVICE_31_HOST")
-	device31Key  = os.Getenv("DEVICE_31_KEY")
-	device31Id   = os.Getenv("DEVICE_31_ID")
+	device33Host = os.Getenv("DEVICE_33_HOST")
+	device33Key  = os.Getenv("DEVICE_33_KEY")
 	device34Host = os.Getenv("DEVICE_34_HOST")
 	device34Key  = os.Getenv("DEVICE_34_KEY")
 	device35Host = os.Getenv("DEVICE_35_HOST")
@@ -39,10 +37,10 @@ var (
 )
 
 func TestBlocking31(t *testing.T) {
-	if device31Host == "" || device31Key == "" || device31Id == "" {
-		t.Skip("Protocol v3.1 device is not configured, skipping")
+	if device33Host == "" || device33Key == "" {
+		t.Skip("Protocol v3.3 device is not configured, skipping")
 	}
-	c := NewBlockingClient(proto.Version31, device31Host, []byte(device31Key),
+	c := NewBlockingClient(proto.Version31, device33Host, []byte(device33Key),
 		WithTimeout(3*time.Second),
 		WithReadTimeout(30*time.Second),
 		WithWriteTimeout(10*time.Second))
@@ -50,10 +48,7 @@ func TestBlocking31(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NotNil(t, c)
 
-	err = c.Send(proto.CmdIdTypeDpQuery, &dto.DpQueryRequest{
-		GwId:  device31Id,
-		DevId: device31Id,
-	})
+	err = c.Send(proto.CmdIdTypeDpQuery, map[string]any{})
 	assert.NoError(t, err)
 
 	var out dto.DpQueryResponse
@@ -107,15 +102,7 @@ func TestBlocking35(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// {"gwId":"bf27c19ef5c8278ad83tbh","devId":"bf27c19ef5c8278ad83tbh",`+
-	//			`"t":"1789996938","dps":{},"uid":"bf27c19ef5c8278ad83tbh"}`
-	// obj := map[string]any{}
-	err = c.Send(proto.CmdIdTypeDpQueryNew, &dto.DpQueryRequest{
-		GwId:  "bf27c19ef5c8278ad83tbh",
-		DevId: "bf27c19ef5c8278ad83tbh",
-		Uid:   "bf27c19ef5c8278ad83tbh",
-		Time:  strconv.Itoa(int(time.Now().Unix())),
-	})
+	err = c.Send(proto.CmdIdTypeDpQueryNew, map[string]any{})
 	assert.NoError(t, err)
 
 	var out dto.DpQueryResponse
