@@ -132,6 +132,10 @@ func (p *Packet) decrypt35(key []byte) (err error) {
 	if p.DecryptedPayload, err = decryptAESGCM(key, p.IV, p.Tag, p.EncryptedPayload, p.AAD); err != nil {
 		return err
 	}
+	if len(p.DecryptedPayload) < uint32Size {
+		// too short to carry return code
+		return nil
+	}
 
 	p.ReturnCode = binary.BigEndian.Uint32(p.DecryptedPayload[:uint32Size])
 	if p.ReturnCode&0xFFFFFF00 == 0 {

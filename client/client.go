@@ -17,10 +17,12 @@ limitations under the License.
 package client
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -43,11 +45,14 @@ type BlockingClient interface {
 }
 
 type clientImpl struct {
-	l           *slog.Logger
-	to          time.Duration
-	rto         time.Duration
-	wto         time.Duration
-	conn        net.Conn
+	l    *slog.Logger
+	to   time.Duration
+	rto  time.Duration
+	wto  time.Duration
+	conn net.Conn
+	r    *bufio.Reader
+	// serializes writes, so Send can be called from multiple goroutines (e.g. heartbeat and user commands)
+	wmu         sync.Mutex
 	key         []byte
 	origKey     []byte
 	mb          proto.MessageBuilder
@@ -57,7 +62,10 @@ type clientImpl struct {
 	deviceNonce []byte
 	host        string
 	port        string
-	stats       dto.ProtoStats
+	sentPkts    atomic.Int64
+	sentErrs    atomic.Int64
+	readPkts    atomic.Int64
+	readErrs    atomic.Int64
 }
 
 func (c *clientImpl) afterConnect() error {
@@ -138,22 +146,34 @@ func (c *clientImpl) Close() error {
 }
 
 func (c *clientImpl) sendPacket(pkt *proto.Packet) error {
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
 	_ = c.conn.SetWriteDeadline(time.Now().Add(c.wto))
 	_, err := c.conn.Write(pkt.Encoded())
-	c.stats.SentPkts++
+	c.sentPkts.Add(1)
 	if err != nil {
-		c.stats.SentErrs++
+		c.sentErrs.Add(1)
 	}
 	return err
 }
 
-func (c *clientImpl) readPacket(pkt *proto.Packet) error {
+// readFrame reads exactly one raw packet from connection. Must not be called concurrently.
+// Any error returned from here means that connection is no longer usable.
+func (c *clientImpl) readFrame() ([]byte, error) {
 	_ = c.conn.SetReadDeadline(time.Now().Add(c.rto))
-	buf := make([]byte, 4096)
-	_, err := c.conn.Read(buf)
-	c.stats.ReadPkts++
+	buf, err := proto.ReadFrame(c.r, c.ver)
+	c.readPkts.Add(1)
 	if err != nil {
-		c.stats.ReadErrs++
+		c.readErrs.Add(1)
+	}
+	return buf, err
+}
+
+// readPacket reads exactly one packet from connection and decodes it.
+// Must not be called concurrently.
+func (c *clientImpl) readPacket(pkt *proto.Packet) error {
+	buf, err := c.readFrame()
+	if err != nil {
 		return err
 	}
 	return pkt.Decode(buf, c.key)
@@ -221,9 +241,15 @@ func (c *clientImpl) Connect() error {
 		return err
 	}
 	c.conn = conn
+	c.r = bufio.NewReader(conn)
 	return c.afterConnect()
 }
 
 func (c *clientImpl) Stats() dto.ProtoStats {
-	return c.stats
+	return dto.ProtoStats{
+		SentPkts: c.sentPkts.Load(),
+		SentErrs: c.sentErrs.Load(),
+		ReadPkts: c.readPkts.Load(),
+		ReadErrs: c.readErrs.Load(),
+	}
 }
