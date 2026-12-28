@@ -78,6 +78,8 @@ type sessionImpl struct {
 	packets    chan *proto.Packet
 
 	started atomic.Bool
+	hbSent  atomic.Int64
+	hbRecv  atomic.Int64
 	mu      sync.RWMutex
 	cur     *clientImpl
 	// stats of previous connections
@@ -179,6 +181,8 @@ func (s *sessionImpl) Stats() dto.ProtoStats {
 	if s.cur != nil {
 		addStats(&st, s.cur.Stats())
 	}
+	st.HeartbeatsSent = s.hbSent.Load()
+	st.HeartbeatsReceived = s.hbRecv.Load()
 	return st
 }
 
@@ -301,6 +305,7 @@ func (s *sessionImpl) readLoop(ctx context.Context, c *clientImpl) error {
 			continue
 		}
 		if pkt.CmdId == proto.CmdIdTypeHeartBeat {
+			s.hbRecv.Add(1)
 			continue
 		}
 		select {
@@ -322,6 +327,7 @@ func (s *sessionImpl) heartbeatLoop(ctx context.Context, c *clientImpl) error {
 			if err := c.Send(proto.CmdIdTypeHeartBeat, s.heartbeatPayload()); err != nil {
 				return err
 			}
+			s.hbSent.Add(1)
 		}
 	}
 }

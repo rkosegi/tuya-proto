@@ -175,7 +175,12 @@ func TestSession(t *testing.T) {
 				assert.False(t, ok)
 				assert.False(t, s.Connected())
 				assert.ErrorIs(t, s.Send(proto.CmdIdTypeHeartBeat, "{}"), ErrNotConnected)
-				assert.Positive(t, s.Stats().SentPkts)
+				st := s.Stats()
+				assert.Positive(t, st.SentPkts)
+				assert.GreaterOrEqual(t, st.HeartbeatsSent, int64(3))
+				// replies are counted, last one might still be in flight when session was cancelled
+				assert.GreaterOrEqual(t, st.HeartbeatsReceived, int64(2))
+				assert.LessOrEqual(t, st.HeartbeatsReceived, st.HeartbeatsSent)
 			})
 
 			t.Run("reconnect when device stops responding", func(t *testing.T) {

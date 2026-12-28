@@ -82,4 +82,8 @@ type ProtoStats struct {
 	ReadErrs int64
 	SentPkts int64
 	SentErrs int64
+	// HeartbeatsSent is number of heartbeats successfully sent by session (only populated by client.Session)
+	HeartbeatsSent int64
+	// HeartbeatsReceived is number of heartbeat replies received from device (only populated by client.Session)
+	HeartbeatsReceived int64
 }
