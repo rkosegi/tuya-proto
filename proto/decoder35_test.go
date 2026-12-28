@@ -361,3 +361,23 @@ func TestDecode35ControlNewAck(t *testing.T) {
 	assert.NoError(t, pkt2.GetJsonPayload(&m))
 	assert.Nil(t, m)
 }
+
+// status update pushed by v3.5 device: return code, then version header, then JSON
+func TestDecode35StatusPush(t *testing.T) {
+	payload := "3.5\x00\x00\x00\x00\x00\x00\x0e\x0f\x00\x00\x00\x01" +
+		`{"protocol":4,"t":1798459363,"data":{"dps":{"18":27}}}`
+	// encoder prepends return code to payload of device-originated packet
+	pkt, err := NewBuilder35().ResponseAny(tuyapiSessKey, payload, 3599, CmdIdTypeStatus)
+	assert.NoError(t, err)
+
+	pkt2 := &Packet{Version: Version35}
+	assert.NoError(t, pkt2.Decode(pkt.Encoded(), tuyapiSessKey))
+	assert.True(t, pkt2.DeviceOriginated)
+	// exactly as captured from real device
+	assert.Equal(t, append([]byte{0, 0, 0, 0}, payload...), pkt2.DecryptedPayload)
+
+	var m map[string]any
+	assert.NoError(t, pkt2.GetJsonPayload(&m))
+	assert.Equal(t, float64(4), m["protocol"])
+	assert.Equal(t, float64(27), m["data"].(map[string]any)["dps"].(map[string]any)["18"])
+}

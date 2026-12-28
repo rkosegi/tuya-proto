@@ -34,15 +34,19 @@ func (p *Packet) SetJsonPayload(payload any) {
 // GetJsonPayload takes decrypted data and try to deserialize them into provided pointer type.
 // Packet must be decrypted first.
 func (p *Packet) GetJsonPayload(payload any) error {
-	// trim leading garbage if data starts with version
-	// 3.4            {"protocol":5,"t":1777961007,"data":{"dps":{"1":false}}}
+	// Payload sent by device may be prefixed by return code and/or protocol version header, in this order:
+	// v3.4: return code is outside of encrypted data, so plaintext is
+	//       3.4\0\0\0\0\0\0\x9b\xe9\0\0\0\x01{"protocol":4,"t":418,"data":{"dps":{"1":false}}}
+	// v3.5: return code is part of encrypted data, so plaintext is
+	//       \0\0\0\0 3.5\0\0\0\0\0\0\x0e\x0f\0\0\0\x01{"protocol":4,"t":1798459363,"data":{"dps":{"18":27}}}
 	data := p.DecryptedPayload
-	if bytes.Index(p.DecryptedPayload, []byte(p.Version.String())) == 0 && len(data) >= versionHeaderLen {
-		data = data[versionHeaderLen:]
-	}
 	// trim return code if present in payload sent by device
-	if p.DeviceOriginated && bytes.Index(data, []byte{0, 0, 0, 0}) == 0 {
+	if p.DeviceOriginated && len(data) >= uint32Size && bytes.HasPrefix(data, []byte{0, 0, 0}) {
 		data = data[uint32Size:]
+	}
+	// trim version header ("3.x" followed by 12 bytes)
+	if bytes.HasPrefix(data, []byte(p.Version.String())) && len(data) >= versionHeaderLen {
+		data = data[versionHeaderLen:]
 	}
 	// nothing to decode, e.g. ACK to CONTROL_NEW, which only carries return code
 	if len(bytes.TrimSpace(data)) == 0 {
