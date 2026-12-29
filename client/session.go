@@ -19,6 +19,7 @@ package client
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -299,7 +300,7 @@ func (s *sessionImpl) readLoop(ctx context.Context, c *clientImpl) error {
 			return err
 		}
 		pkt := &proto.Packet{Version: s.ver}
-		if err = pkt.Decode(buf, c.key); err != nil {
+		if err = safeDecode(pkt, buf, c.key); err != nil {
 			// framing is intact, so connection is still usable, just skip this packet
 			s.l.Warn("unable to decode packet, skipping", "err", err)
 			continue
@@ -337,4 +338,15 @@ func (s *sessionImpl) heartbeatPayload() any {
 		return map[string]any{}
 	}
 	return map[string]any{"gwId": s.deviceId, "devId": s.deviceId}
+}
+
+// safeDecode decodes packet, converting any panic caused by malformed packet into error,
+// so that single bad packet can't crash the whole process.
+func safeDecode(pkt *proto.Packet, buf, key []byte) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic while decoding packet: %v", r)
+		}
+	}()
+	return pkt.Decode(buf, key)
 }

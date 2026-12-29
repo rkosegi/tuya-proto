@@ -17,6 +17,8 @@ limitations under the License.
 package proto
 
 import (
+	"bytes"
+	"crypto/aes"
 	"encoding/binary"
 	"fmt"
 )
@@ -79,6 +81,15 @@ func (p *Packet) decodeCommon(data []byte) {
 }
 
 func (p *Packet) decode3134(data []byte, key []byte) error {
+	// version 3.1, checksum is IEEE CRC, so just last 4 bytes
+	p.ChecksumLen = uint32Size
+	if p.Version == Version34 {
+		// checksum is HMAC, 32 bytes
+		p.ChecksumLen = hmac32Len
+	}
+	if int(p.DataLength) < p.ChecksumLen+LenFooterMark || len(data) < int(p.DataLength) {
+		return fmt.Errorf("invalid data length: %d, available %d", p.DataLength, len(data))
+	}
 	dataAndChecksum := data[:int(p.DataLength)-LenFooterMark] // without footer, with checksum
 	p.bufferPos += int(p.DataLength)
 
@@ -95,12 +106,6 @@ func (p *Packet) decode3134(data []byte, key []byte) error {
 		p.DeviceOriginated = true
 	}
 
-	// version 3.1, checksum is IEEE CRC, so just last 4 bytes
-	p.ChecksumLen = uint32Size
-	if p.Version == Version34 {
-		// checksum is HMAC, 32 bytes
-		p.ChecksumLen = hmac32Len
-	}
 	checksumPos := len(dataAndChecksum) - p.ChecksumLen
 	p.EncryptedPayload = dataAndChecksum[:checksumPos]
 	p.Checksum = dataAndChecksum[checksumPos:]
@@ -117,8 +122,14 @@ func (p *Packet) decode3134(data []byte, key []byte) error {
 func (p *Packet) decrypt31(key []byte) (err error) {
 	buff := p.EncryptedPayload
 	// skip return code
-	if p.ReturnCode&0xFFFFFF00 == 0 {
+	if p.ReturnCode&0xFFFFFF00 == 0 && len(buff) >= uint32Size {
 		buff = buff[uint32Size:]
+	}
+	// v3.2/3.3: version header ("3.3" followed by 12 bytes) is sent in plain text, in front of ciphertext.
+	// It's used by status updates pushed by device.
+	if p.Version == Version31 && len(buff) >= versionHeaderLen && (len(buff)-versionHeaderLen)%aes.BlockSize == 0 &&
+		(bytes.HasPrefix(buff, []byte("3.3")) || bytes.HasPrefix(buff, []byte("3.2"))) {
+		buff = buff[versionHeaderLen:]
 	}
 	if len(buff) > 0 {
 		if p.DecryptedPayload, err = decryptAESECB(key, buff); err != nil {
